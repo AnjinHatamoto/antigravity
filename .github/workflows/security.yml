@@ -1,0 +1,68 @@
+name: Security Scan
+
+on:
+  # Wöchentlich montags um 8 Uhr
+  schedule:
+    - cron: "0 8 * * 1"
+  # Manuell auslösbar
+  workflow_dispatch:
+  # Bei Dependency-Änderungen
+  push:
+    branches: [main]
+    paths:
+      - "package.json"
+      - "package-lock.json"
+
+jobs:
+  audit:
+    name: Dependency Security Audit
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: npm audit (high + critical)
+        run: npm audit --audit-level=high || true
+
+      - name: Check for outdated packages
+        run: npm outdated || true
+
+  secrets-scan:
+    name: Secret Detection
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check for exposed secrets
+        run: |
+          # Suche nach typischen Secret-Patterns in tracked files
+          echo "🔍 Scanning for potential secrets..."
+          FOUND=0
+
+          # API Keys, Tokens, Passwords in Code (nicht in .env Dateien)
+          if git grep -lI "(?i)(password|secret|api.?key|token|private.?key)\s*[:=]\s*['\"][^'\"]{8,}" -- ':(exclude)*.md' ':(exclude)*.lock' ':(exclude)*.yml' ':(exclude)node_modules' 2>/dev/null; then
+            echo "⚠️ Possible hardcoded secrets found!"
+            FOUND=1
+          fi
+
+          # .env Dateien im Repo
+          if git ls-files | grep -E '\.env$|\.env\.local$|\.env\.production$' 2>/dev/null; then
+            echo "⚠️ .env files found in repository!"
+            FOUND=1
+          fi
+
+          if [ "$FOUND" -eq 0 ]; then
+            echo "✅ No secrets detected"
+          fi

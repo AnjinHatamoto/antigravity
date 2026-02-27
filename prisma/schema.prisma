@@ -1,0 +1,47 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model User {
+  id           String      @id @default(cuid())
+  name         String
+  email        String      @unique
+  passwordHash String
+  role         String      @default("EMPLOYEE")
+  createdAt    DateTime      @default(now())
+  timeEntries  TimeEntry[]
+  activityLogs ActivityLog[]
+}
+
+model ActivityLog {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  action    String   // LOGIN | ENTRY_CREATED | ENTRY_UPDATED | PASSWORD_CHANGED | PASSWORD_RESET
+  details   String?  // JSON string with extra info
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([createdAt])
+}
+
+model TimeEntry {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date         DateTime
+  type         String   @default("WORK")
+  startTime    String   @default("")
+  endTime      String   @default("")
+  breakMinutes Int      @default(0)
+  notes        String?
+  createdAt    DateTime @default(now())
+
+  @@unique([userId, date])
+}
